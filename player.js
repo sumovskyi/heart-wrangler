@@ -4,7 +4,8 @@
   if (!data) return;
   const el = id => document.getElementById(id);
   const audio = el('audio'), button = el('play'), seek = el('seek');
-  const wave = el('wave'), scope = el('pulse'), face = el('sleeve-motion'), heart = el('wrangled-heart');
+  const wave = el('wave'), scope = el('pulse');
+  const drawSleeve = createSleeveAnimator(el('portrait'), el('sleeve-frames'));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const stops = data.beatCs;
   let frame = 0, pendingSeek = null, lastSecond = -1, lastWave = -1;
@@ -43,21 +44,40 @@
     ctx.fillStyle = orange;
     ctx.fillRect(Math.max(0,Math.min(w-2,cursor)),0,2,h);
   }
-  function drawPulse(t, moving) {
+  // A short lead-in, sharp peak, dip and recovery for each detected beat.
+  // Draw only the elapsed portion, so the luminous tip traces the current beat.
+  const ecg = [[-.24,0],[-.19,.12],[-.13,0],[-.07,0],[-.035,-.18],[0,1],
+    [.045,-.43],[.095,.02],[.17,0],[.25,.21],[.36,0]];
+  function drawPulse(t, preview) {
     const {ctx,w,h} = fit(scope);
-    const mid = h * .56, span = 2.2;
+    const mid = h*.59, head = w*.94, span = 1.68;
+    const time = preview ? span : t, start = time-span;
     ctx.strokeStyle = grid; ctx.lineWidth = 1; ctx.beginPath();
-    for (let x = 0; x < w; x += 17) {ctx.moveTo(x,0);ctx.lineTo(x,h);}
-    for (let y = mid % 15; y < h; y += 15) {ctx.moveTo(0,y);ctx.lineTo(w,y);}
-    ctx.stroke(); ctx.strokeStyle = green; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0,mid);
-    // Freeze a representative opening trace until playback begins.
-    const end = !moving && t === 0 ? span : t;
-    for (let i = Math.max(0,previousBeat(end-span)); i < stops.length && stops[i] / 100 <= end; i++) {
-      const x = (stops[i] / 100 - end + span) * w / span;
-      ctx.lineTo(x-8,mid);ctx.lineTo(x-5,mid+3);ctx.lineTo(x,mid-h*.43);
-      ctx.lineTo(x+3,mid+h*.26);ctx.lineTo(x+7,mid-3);ctx.lineTo(x+11,mid);
+    for (let x=0;x<w;x+=16) {ctx.moveTo(x,0);ctx.lineTo(x,h);}
+    for (let y=mid%16;y<h;y+=16) {ctx.moveTo(0,y);ctx.lineTo(w,y);}
+    ctx.stroke();
+    let tip = mid, lastX = -1, lastY = mid;
+    ctx.strokeStyle = green;ctx.lineWidth = 2;ctx.lineJoin = 'round';
+    ctx.beginPath();ctx.moveTo(0,mid);
+    for (let i=Math.max(0,previousBeat(start-.35));i<stops.length;i++) {
+      const beat=stops[i]/100;
+      if(beat>time+.2) break;
+      const interval = ((stops[i+1] ?? stops[i]+48)-stops[i])/100;
+      const scale = (.53+.47*Number(data.accent[i])/9)*h*.49;
+      for(const [phase,amplitude] of ecg) {
+        const x=(beat+phase*interval-start)*head/span;
+        const y=mid-amplitude*scale;
+        if(x>head) {
+          tip=lastY+(y-lastY)*(head-lastX)/(x-lastX);
+          break;
+        }
+        lastX=x;lastY=y;tip=y;
+        ctx.lineTo(x,y);
+      }
+      if(beat+.36*interval>time) break;
     }
-    ctx.lineTo(w,mid);ctx.stroke();
+    ctx.lineTo(head,tip);ctx.stroke();
+    ctx.fillStyle=green;ctx.beginPath();ctx.arc(head,tip,2.6,0,2*Math.PI);ctx.fill();
   }
   function display(force = false) {
     const t = pendingSeek ?? audio.currentTime;
@@ -73,13 +93,17 @@
     seek.value = t;
     const position = Math.floor(t/data.duration*wave.clientWidth);
     if (position !== lastWave || force) {drawWave(t);lastWave = position;}
-    if (moving && !reduced.matches) {
-      const idx = previousBeat(t);
-      const kick = idx >= 0 ? Math.exp(-Math.max(0,t-stops[idx]/100)*13) : 0;
-      face.style.transform = 'translateY('+(-1.3*kick)+'%) scale('+(1.015+.052*kick)+') rotate('+(-1.5*kick)+'deg)';
-      heart.style.transform = 'translate('+(-5*kick)+'%,'+(-24*kick)+'%) scale('+(1+.20*kick)+') rotate('+(7*kick)+'deg)';
-    } else {face.style.transform = '';heart.style.transform = '';}
-    if (force || !reduced.matches) drawPulse(t,moving);
+    const beat = previousBeat(t);
+    if (reduced.matches || t===0 || beat<0) {
+      drawSleeve(-1,0);
+    } else {
+      const next = stops[beat+1] ?? stops[beat]+48;
+      const phase = Math.min(1,(t*100-stops[beat])/(next-stops[beat]));
+      const level = Number(data.accent[beat]);
+      const strength = level<=2 ? .55 : level<=5 ? .78 : 1;
+      drawSleeve(phase,strength);
+    }
+    if (force || (moving && !reduced.matches)) drawPulse(t,t===0 && !moving);
   }
   function tick() {
     frame = 0;display();

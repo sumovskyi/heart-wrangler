@@ -8,17 +8,17 @@
 <meta name="description" content="Play Heart Wrangler by Alex Herasimovich, featuring his Aggressive Booty 3 mix. A pixel-art portrait and pulse meter follow the beat of the original 320 kbps recording.">
 <meta property="og:title" content="Heart Wrangler by Alex Herasimovich"><meta property="og:image" content="https://sumovskyi.github.io/heart-wrangler/media/sleeve.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23ed401d' d='M1 3h5v2h3V3h5v2h2v5h-2v2h-2v2h-2v2H7v-2H5v-2H3v-2H1z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css"><script defer src="mix-data.js"></script><script defer src="player.js"></script>
+<link rel="stylesheet" href="style.css?v=2"><script defer src="mix-data.js?v=2"></script><script defer src="sleeve.js?v=2"></script><script defer src="player.js?v=2"></script>
 </head>
 <body>
 <header><div class="wrap mast"><a class="brand" href="#player"><span class="heart" aria-hidden="true"></span>Alex Herasimovich</a><a class="download" href="https://github.com/sumovskyi/heart-wrangler/releases/download/mix-03/Mix_Agressive_Booty3.mp3">Download MP3 <span aria-hidden="true">↓</span></a></div></header>
 <main id="player" class="wrap">
 <section class="hero" aria-labelledby="title">
-<figure><div class="sleeve"><div id="sleeve-motion"><img id="portrait" src="media/sleeve.jpg" width="1254" height="1254" alt="Pixel-art portrait of the mix creator in a cap, holding a pixel heart in a looped strap."><span id="wrangled-heart" aria-hidden="true"><b></b></span></div></div><figcaption><span>Aggressive Booty 3</span><span>MP3 / 320 kbps / Stereo</span></figcaption></figure>
+<figure><div class="sleeve"><img id="portrait" src="media/sleeve.jpg" width="1254" height="1254" alt="Pixel-art portrait of the mix creator in a cap, gripping a black looped strap."><canvas id="sleeve-frames" aria-hidden="true" hidden></canvas></div><figcaption><span>Aggressive Booty 3</span><span>MP3 / 320 kbps / Stereo</span></figcaption></figure>
 <div class="deck">
 <h1 id="title">Heart <br>Wrangler<span>.</span></h1>
 
-<p class="lede">Alex has this heart on a leash. Press play and watch what happens when the kick comes in.</p>
+<p class="lede">Alex pulls the loop to the kick as his mix climbs from about 120 to 136 BPM.</p>
 <div class="meter"><div class="meter-text"><span class="meter-label">Mix pulse</span><div><strong id="bpm">120</strong> <small>BPM</small></div></div><canvas id="pulse" aria-hidden="true"></canvas></div>
 <audio id="audio" preload="none" controls src="https://github.com/sumovskyi/heart-wrangler/releases/download/mix-03/Mix_Agressive_Booty3.mp3"></audio>
 <div id="controls" hidden>
