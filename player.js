@@ -4,7 +4,7 @@
   if (!data) return;
   const el = id => document.getElementById(id);
   const audio = el('audio'), button = el('play'), seek = el('seek');
-  const wave = el('wave'), scope = el('pulse'), face = el('portrait');
+  const wave = el('wave'), scope = el('pulse'), face = el('sleeve-motion'), heart = el('wrangled-heart');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const stops = data.beatCs;
   let frame = 0, pendingSeek = null, lastSecond = -1, lastWave = -1;
@@ -76,8 +76,9 @@
     if (moving && !reduced.matches) {
       const idx = previousBeat(t);
       const kick = idx >= 0 ? Math.exp(-Math.max(0,t-stops[idx]/100)*13) : 0;
-      face.style.transform = 'scale('+(1+.033*kick)+') rotate('+(-.7*kick)+'deg)';
-    } else face.style.transform = '';
+      face.style.transform = 'translateY('+(-1.3*kick)+'%) scale('+(1.015+.052*kick)+') rotate('+(-1.5*kick)+'deg)';
+      heart.style.transform = 'translate('+(-5*kick)+'%,'+(-24*kick)+'%) scale('+(1+.20*kick)+') rotate('+(7*kick)+'deg)';
+    } else {face.style.transform = '';heart.style.transform = '';}
     if (force || !reduced.matches) drawPulse(t,moving);
   }
   function tick() {
@@ -117,6 +118,22 @@
   document.addEventListener('visibilitychange',sync);
   window.addEventListener('resize',() => display(true));
   reduced.addEventListener('change',sync);
+  // The same-origin stream keeps the source intact and supports native byte-range seeking.
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const useStream = () => {
+      if (!navigator.serviceWorker.controller || !audio.paused || audio.currentTime > 0) return;
+      audio.src = new URL('media/original.mp3',document.baseURI).href;
+    };
+    navigator.serviceWorker.addEventListener('controllerchange',useStream);
+    useStream();
+    navigator.serviceWorker.register('./stream-worker.js').catch(() => {});
+    audio.addEventListener('error',() => {
+      if (navigator.serviceWorker.controller && !audio.src.endsWith('/media/original.mp3')) {
+        audio.src = new URL('media/original.mp3',document.baseURI).href;
+        audio.play().then(() => {el('error').hidden = true;}).catch(() => {});
+      }
+    });
+  }
   audio.controls = false;
   audio.hidden = true;
   el('controls').hidden = false;
