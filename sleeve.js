@@ -7,7 +7,7 @@ function createSleeveAnimator(poster, canvas) {
   if (!ctx) return () => {};
   canvas.width = patchWidth;
   canvas.height = size;
-  const xs = [-64, 0, 4, 30, 60, 100, 150, 195, 220, 245, 269, 282, 300];
+  const xs = [-64, 0, 4, 18, 34, 52, 72, 94, 116, 138, 160, 182, 204, 220, 235, 247, 258, 269, 282, 300];
   const ys = [0, 10, 30, 65, 105, 150, 190, 225, 260, 300, 340, 380, 420, 460, 499];
   // Horizontal and vertical travel of the outer loop, grip, then cuff.
   const rows = [
@@ -17,6 +17,31 @@ function createSleeveAnimator(poster, canvas) {
     [8,5,0,0], [2,1,0,0], [0,0,0,0]
   ];
   const clamp = x => Math.max(0,Math.min(1,x));
+  // Follow the leather from the fingers, over the back rim, around the far
+  // fold and along the front rim. Neighbouring material shares the ripple so
+  // the edge, highlight and cast shadow bend together.
+  const path = [[222,246],[239,210],[248,165],[243,132],[226,103],[197,77],
+    [156,55],[113,37],[76,32],[45,40],[26,60],[23,88],[35,119],[55,145],
+    [79,164],[108,175],[139,173],[169,163],[195,151],[218,147],[239,154]];
+  const samples=[];
+  let length=0;
+  for(let i=1;i<path.length;i++) {
+    const [x,y]=path[i-1],dx=path[i][0]-x,dy=path[i][1]-y;
+    const segment=Math.hypot(dx,dy),steps=Math.ceil(segment/10);
+    for(let j=0;j<steps;j++){
+      const t=(j+.5)/steps;
+      samples.push({x:x+dx*t,y:y+dy*t,s:length+segment*t,
+        nx:dy/segment,ny:-dx/segment,weight:segment/steps});
+    }
+    length+=segment;
+  }
+  for(const sample of samples) sample.s/=length;
+  const smooth = value => {const t=clamp(value);return t*t*(3-2*t);};
+  function binding(x,y) {
+    const weights=samples.map(p=>p.weight*Math.exp(-((p.x-x)**2+(p.y-y)**2)/(2*29**2)));
+    const total=weights.reduce((sum,w)=>sum+w,0);
+    return weights.flatMap((w,i)=>w>total*.004 ? [{sample:samples[i],weight:w/total}] : []);
+  }
   const vertices = [];
   for (let row=0; row<ys.length; row++) {
     const y=ys[row], [outerX,outerY,innerX,innerY]=rows[row];
@@ -26,7 +51,8 @@ function createSleeveAnimator(poster, canvas) {
       const blend = clamp((x-104)/125);
       const gain = fadeLeft*pinRight;
       vertices.push({x,y,dx:gain*(outerX+(innerX-outerX)*blend),
-        dy:gain*(outerY+(innerY-outerY)*blend),loop:clamp((250-y)/77)});
+        dy:gain*(outerY+(innerY-outerY)*blend),loop:smooth((248-y)/57),
+        free:gain*smooth(y/12),binding:y>250 ? [] : binding(x,y)});
     }
   }
   const triangles=[];
@@ -34,10 +60,31 @@ function createSleeveAnimator(poster, canvas) {
     const a=r*xs.length+c,b=a+1,d=a+xs.length;
     triangles.push([a,b,d],[b,d+1,d]);
   }
-  // Each pose has separately timed hand and strap travel. The grip leads,
-  // the loop catches up under tension, then the slack rolls back outward.
-  const poses=[[1,.67],[.96,1],[.81,.94],[.60,.79],[.34,.57],[.12,.32],[0,.12],[0,0],[.42,.04]];
-  const phases=[0,.10,.20,.32,.46,.60,.72,.82,.92];
+  // At a kick the fist snaps shut. A wave of released slack then runs along
+  // the two rims in order; equal x coordinates can be half a beat apart.
+  const phases=[0,.065,.13,.20,.27,.34,.41,.48,.55,.62,.69,.76,.83,.90,.96];
+  const hand=[1,1,.92,.73,.48,.25,.08,0,0,0,0,0,0,0,.17];
+  function strapOffset(vertex, phase) {
+    let tension=0, rippleX=0, rippleY=0;
+    for(const {sample,weight} of vertex.binding) {
+      const arrival=.19+sample.s*.54;
+      const delay=(phase-arrival)/.136;
+      const attack=.56+.44*smooth(phase/.08);
+      const load=attack*(1-smooth((delay+.20)/1.3));
+      // A folded crest and a shallower trailing trough give the slack a
+      // direction even after the hand has fully released.
+      const bend=Math.exp(-delay*delay*1.65)-.40*Math.exp(-((delay-.95)**2)*2.1);
+      const envelope=Math.sin(Math.PI*sample.s);
+      tension+=weight*load;
+      rippleX+=weight*sample.nx*bend*envelope;
+      rippleY+=weight*sample.ny*bend*envelope;
+    }
+    const span=smooth((254-vertex.x)/115);
+    return {
+      x:vertex.free*((13+45*span)*tension+31*rippleX),
+      y:vertex.free*((14+(57-.48*vertex.y)*span)*tension+34*rippleY)
+    };
+  }
   const cache=new Map();
   let texture, previous='';
   function prepare() {
@@ -49,10 +96,11 @@ function createSleeveAnimator(poster, canvas) {
     texture=new Uint32Array(sourceCtx.getImageData(0,0,patchWidth,size).data.buffer);
   }
   function render(pose, strength) {
-    const [grip,loop]=poses[pose];
     const dest=vertices.map(p=>{
-      const amount=strength*(grip+(loop-grip)*p.loop);
-      return {x:p.x+Math.round(p.dx*amount),y:p.y+Math.round(p.dy*amount)};
+      const grip=hand[pose]*(1-p.loop);
+      const strap=p.loop ? strapOffset(p,phases[pose]) : {x:0,y:0};
+      return {x:p.x+Math.round(strength*(1.23*p.dx*grip+strap.x*p.loop)),
+        y:p.y+Math.round(strength*(1.22*p.dy*grip+strap.y*p.loop))};
     });
     const pixels=ctx.createImageData(patchWidth,size);
     const output=new Uint32Array(pixels.data.buffer);
